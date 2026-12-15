@@ -14,6 +14,7 @@ Elevation · Terrain Tiles on AWS, including USGS elevation data
 https://registry.opendata.aws/terrain-tiles/
 Skies and materials · Poly Haven (CC0)
 Relief outlines · Natural Earth
+Character base meshes and clothing · MPFB system assets (CC0)
 
 flag-icons
 The MIT License (MIT)
