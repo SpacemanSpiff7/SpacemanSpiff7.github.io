@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>The SL Cut · Salt Lake City</title>
+    <link rel="icon" href="data:," />
+    <script type="module" crossorigin src="./assets/index-BM5DGiYG.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CahDhhlo.css">
+  </head>
+  <body>
+    <img hidden id="photo" src="./city.jpg" />
+    <div id="load">
+      <small>SALT LAKE CITY · UTAH &nbsp; / &nbsp; 40°46′ N &nbsp; 111°53′ W</small>
+      <h1>The SL Cut</h1>
+      <div id="progress">Preparing terrain</div>
+    </div>
+    <div id="hud" hidden>
+      <nav>
+        <button data-key="Enter">
+          <kbd>↵</kbd><span id="driveKey">Drive</span>
+        </button>
+        <button data-key="KeyB"><kbd>B</kbd> Square</button>
+        <button data-key="KeyV"><kbd>V</kbd> Streets</button>
+        <button data-key="KeyC"><kbd>C</kbd><span id="tour">Tour</span></button>
+        <button data-key="KeyF">
+          <kbd>F</kbd><span id="modeSwitch">Walk</span>
+        </button>
+        <button data-key="KeyT">
+          <kbd>T</kbd><span id="clock">Afternoon</span>
+        </button>
+        <button data-key="KeyM"><kbd>M</kbd>Map</button>
+        <button
+          data-key="Backslash"
+          title="Cycle graphics quality and frame limit"
+        >
+          <kbd>\</kbd><span id="graphics">Balanced</span>
+        </button>
+        <button data-key="KeyH"><kbd>H</kbd>Controls</button>
+      </nav>
+      <div id="location">
+        <button id="mini" data-key="KeyM" aria-label="Open city map">
+          <canvas id="radar" width="360" height="360"></canvas><span id="dial"><i>N</i></span>
+        </button>
+        <div id="readout">
+          <div class="label">
+            <span id="mode">Flight</span> &nbsp;/&nbsp; <span id="alt"></span>
+          </div>
+          <strong id="district"></strong>
+          <div id="road"></div>
+        </div>
+      </div>
+      <div id="drivePanel" hidden>
+        <div id="dash">
+          <div id="revBar"><div id="tach"></div></div>
+          <div id="numbers">
+            <span id="gear"></span><span id="mph">0</span><small>MPH</small>
+          </div>
+          <div id="actions">
+            <button data-key="KeyQ">Q &nbsp; Sprint</button>
+            <button data-key="KeyE">E &nbsp; View</button>
+            <button data-key="Backspace" title="Return to a clear lane (Backspace)">⌫ Reset</button>
+            <button data-key="Minus" id="soundState">Sound on</button>
+          </div>
+        </div>
+        <div id="driveTip">
+          WASD &nbsp; Drive &nbsp; · &nbsp; Shift &nbsp; Boost &nbsp; · &nbsp;
+          Space &nbsp; Drift &nbsp; · &nbsp; ⌫ &nbsp; Reset
+        </div>
+        <div id="sprint" hidden>
+          <small id="eventName"></small>
+          <div id="timer"></div>
+          <div id="eventDetail"></div>
+        </div>
+      </div>
+      <div id="intro">
+        Drag to look &nbsp; · &nbsp; WASD to move &nbsp; · &nbsp; B for Temple
+        Square &nbsp; · &nbsp; Shift to boost
+      </div>
+    </div>
+    <section id="atlas" hidden>
+      <div id="mapFrame"><div id="terrain">
+        <canvas id="chart"></canvas><span id="marker"></span
+        ><span hidden id="previewPin"></span></div>
+      </div>
+      <aside>
+        <button class="close" data-key="Escape" aria-label="Close">×</button>
+        <small>SALT LAKE CITY · UTAH &nbsp; / &nbsp; FREE ROAM</small>
+        <h2>Salt Lake City</h2>
+        <p>Pick a view or click anywhere on the map to fly there.</p>
+        <div id="mapTools" role="group" aria-label="Map rotation">
+        <button id="rotateLeft" aria-label="Rotate left" title="Rotate left">↶</button>
+        <button id="northUp"><span id="bearing">↑</span> North</button>
+        <button id="followUp">Heading</button>
+        <button id="rotateRight" aria-label="Rotate right" title="Rotate right">↷</button>
+        </div>
+        <label id="radarSetting"><input type="checkbox" id="turnRadar" /> Rotate minimap as I turn</label>
+        <a id="compare" rel="noreferrer noopener" target="_blank"
+          >Compare in Google Street View ↗</a
+        >
+        <input
+          id="findPlace"
+          type="search"
+          aria-label="Search destinations"
+          placeholder="Place or streets, e.g. 900 S &amp; 900 E"
+          autocomplete="off"
+        />
+        <div id="results"></div>
+        <div id="places"></div>
+        <footer>
+          Map data © OpenStreetMap contributors<br />USDA NAIP · USGS · Poly
+          Haven
+        </footer>
+      </aside>
+    </section>
+    <section id="help" hidden>
+      <aside>
+        <button class="close" data-key="Escape" aria-label="Close">×</button>
+        <small>SALT LAKE CITY</small>
+        <h2>Controls</h2>
+        <dl>
+          <dt>Graphics preset</dt>
+          <dd>Backslash</dd>
+          <dt>Balanced / Detail / Eco</dt>
+          <dd>30 / 60 / 24 fps</dd>
+          <dt>Drive / get out</dt>
+          <dd>Enter</dd>
+          <dt>Steer and accelerate</dt>
+          <dd>WASD / arrows</dd>
+          <dt>Brake / reverse</dt>
+          <dd>S / ↓</dd>
+          <dt>Boost / handbrake</dt>
+          <dd>Shift / Space</dd>
+          <dt>Chase / high / hood</dt>
+          <dd>E</dd>
+          <dt>Return to road</dt>
+          <dd>Backspace</dd>
+          <dt>200 South mile / retry</dt>
+          <dd>Q</dd>
+          <dt>Engine sound</dt>
+          <dd>Minus</dd>
+          <dt>Conference Center</dt>
+          <dd>O</dd>
+          <dt>District tours · listed on map</dt>
+          <dd>Shift + digit</dd>
+          <dt>Granary / Central Ninth</dt>
+          <dd>Shift + Z / X</dd>
+          <dt>Liberty Park / Avenues</dt>
+          <dd>Shift + L / Y</dd>
+          <dt>U of U · Engineering</dt>
+          <dd>Backquote</dd>
+          <dt>Temple Square up close</dt>
+          <dd>=</dd>
+          <dt>Streets and neighborhoods</dt>
+          <dd>−</dd>
+          <dt>Whale and local icons</dt>
+          <dd>Comma</dd>
+          <dt>Markets and banks</dt>
+          <dd>Period</dd>
+          <dt>East High and Foothill Village</dt>
+          <dd>Apostrophe</dd>
+          <dt>Beer Bar / Bar X</dt>
+          <dd>Semicolon</dd>
+          <dt>The Gateway / Delta Center</dt>
+          <dd>Z / [</dd>
+          <dt>West High / Courthouses</dt>
+          <dd>] / Slash</dd>
+          <dt>City Creek Center</dt>
+          <dd>J</dd>
+          <dt>Walker and historic sites</dt>
+          <dd>U</dd>
+          <dt>700 South / Hilltop Road</dt>
+          <dd>N / Y</dd>
+          <dt>Marriott Downtown</dt>
+          <dd>I</dd>
+          <dt>Salt Palace</dt>
+          <dd>L</dd>
+          <dt>Stadium and campus</dt>
+          <dd>K</dd>
+          <dt>TRAX stations</dt>
+          <dd>X</dd>
+          <dt>Temple Square views</dt>
+          <dd>B</dd>
+          <dt>Next walking view</dt>
+          <dd>V</dd>
+          <dt>Move</dt>
+          <dd>W A S D</dd>
+          <dt>Look around</dt>
+          <dd>Drag or arrow keys</dd>
+          <dt>Lock mouse / release</dt>
+          <dd>Double-click / Esc</dd>
+          <dt>Rise / descend in flight</dt>
+          <dd>E / Q</dd>
+          <dt>Run or boost</dt>
+          <dd>Hold Shift</dd>
+          <dt>Walk / fly</dt>
+          <dd>F</dd>
+          <dt>Zoom</dt>
+          <dd>Scroll</dd>
+          <dt>Start / stop aerial tour</dt>
+          <dd>C</dd>
+          <dt>City map</dt>
+          <dd>M</dd>
+          <dt>Saved views</dt>
+          <dd>0 – 9</dd>
+          <dt>Wet streets</dt>
+          <dd>R</dd>
+          <dt>The McGillis School</dt><dd>Shift + G</dd>
+          <dt>Main Street shops</dt><dd>Shift + M</dd>
+          <dt>700 East and TRAX</dt><dd>Shift + R</dd>
+          <dt>Evening tour</dt><dd>Shift + B</dd>
+          <dt>Seasonal lights</dt><dd>Shift + T</dd>
+          <dt>Time of day</dt>
+          <dd>T</dd>
+          <dt>Hide interface</dt>
+          <dd>P</dd>
+          <dt>Full screen</dt>
+          <dd>G</dd>
+          <dt>Show controls</dt>
+          <dd>H</dd>
+        </dl>
+      </aside>
+    </section>
+  </body>
+</html>
