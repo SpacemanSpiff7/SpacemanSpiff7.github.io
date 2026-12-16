@@ -89,7 +89,7 @@
     {
       "id": "sl-cut",
       "title": "The SL Cut",
-      "shortDescription": "Take delivery jobs or cruise the streets of Salt Lake City. Play on desktop with a keyboard or controller.",
+      "shortDescription": "Take delivery jobs or cruise through a fictional world based on Salt Lake City. Play on desktop with a keyboard or controller.",
       "category": "Game",
       "tags": ["Driving", "Three.js"],
       "actions": [
