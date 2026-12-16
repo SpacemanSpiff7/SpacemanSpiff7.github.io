@@ -88,6 +88,7 @@
   "projects": [
     {
       "id": "sl-cut",
+      "hidden": true,
       "title": "The SL Cut",
       "shortDescription": "Take delivery jobs or cruise the streets of Salt Lake City. Play on desktop with a keyboard or controller.",
       "category": "Game",
@@ -238,23 +239,6 @@
           "text": "Explore Dashboard",
           "url": "tools/la-collisions-dashboard.html",
           "type": "primary"
-        }
-      ]
-    },
-    {
-      "id": "dodgers-notifications",
-      "title": "Dodgers Win Deal Notifier",
-      "shortDescription": "The most important public service I've ever provided",
-      "description": "Dodgers win at home? $6 meal deal at Panda Express. Dodgers throw 7 or more strikeouts? FREE Jumbo Jack at Jack in the Box (with purchase of a large drink). This is literally the only sports betting tip that actually matters. Sign up to get notified when your local fast food joints turn on the free food faucet.",
-      "category": "Public Service",
-      "image": "assets/images/dodgers-image.jpg",
-      "tags": ["Food Deals", "Public Service"],
-      "actions": [
-        {
-          "text": "Sign Up",
-          "url": "https://docs.google.com/forms/d/e/1FAIpQLSetWqGm38ikUq30kZ6osUY525_reyPu1Z0XJigzqb34x5e3Dw/viewform",
-          "type": "primary",
-          "external": true
         }
       ]
     },
