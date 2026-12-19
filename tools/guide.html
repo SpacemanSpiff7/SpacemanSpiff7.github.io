@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <script defer src="/js/analytics.js?v=1"></script>
+    <script defer src="/js/analytics.js?v=2"></script>
 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -288,7 +288,8 @@
         }
 
         /* Links */
-        .guide a {
+        .guide a,
+        .guide .cookie-settings {
             font-family: 'Silkscreen', cursive;
             font-size: 0.85em;
             color: #fff;
@@ -296,7 +297,16 @@
             transition: all var(--transition-fast);
         }
 
-        .guide a:hover {
+        .guide .cookie-settings {
+            min-height: 44px;
+            padding: 0;
+            background: none;
+            border: 0;
+            cursor: pointer;
+        }
+
+        .guide a:hover,
+        .guide .cookie-settings:hover {
             color: #00FFFF;
             text-shadow: 0 0 10px rgba(0, 255, 255, 0.8), 0 0 25px rgba(0, 255, 255, 0.5), 0 0 50px rgba(0, 255, 255, 0.3);
         }
@@ -413,8 +423,6 @@
                     <a href="#projects" class="nav-link">Projects</a>
                     <ul class="nav-submenu">
                         <li><a href="#traffic-therapy" class="nav-link">Traffic Therapy</a></li>
-                        <li><a href="#dodgers" class="nav-link">Dodgers Notifier</a></li>
-                        <li><a href="#public-art" class="nav-link">Public Art</a></li>
                         <li><a href="#ebay-plugin" class="nav-link">eBay Plugin</a></li>
                         <li><a href="#collisions" class="nav-link">Collisions</a></li>
                     </ul>
@@ -469,22 +477,6 @@
 
             <p>Progress persists via cookies. Star ratings only go up, never down. Replaying a level with a worse score does not overwrite your best.</p>
 
-            <h3 id="dodgers">Dodgers Win Deal Notifier</h3>
-
-            <p>Dodgers win at home? $6 meal deal at Panda Express. Dodgers throw 7 or more strikeouts? Free Jumbo Jack at Jack in the Box (with purchase of a large drink). This is the most important public service on this entire website.</p>
-
-            <p>Sign up with your phone number and get a text whenever your local fast food joints turn on the free food faucet. No app to install, no account to create -- just a Google Form and an automated pipeline that watches the box scores so you do not have to.</p>
-
-            <p><a href="https://docs.google.com/forms/d/e/1FAIpQLSetWqGm38ikUq30kZ6osUY525_reyPu1Z0XJigzqb34x5e3Dw/viewform">Sign up for notifications here.</a></p>
-
-            <h3 id="public-art">Public Art Submission</h3>
-
-            <p>The <a href="public-art-submission.html">Public Art Submission Form</a> is a mobile-friendly tool for documenting street art, murals, and other interesting things you find while wandering around. It grabs your photo, tags your location, and sends the data to a shared collection.</p>
-
-            <p>This is part of a larger project in progress -- a full public art map that aggregates submissions and lets you browse street art by neighborhood. The submission form is the data collection layer, and a standalone mobile app is also in development.</p>
-
-            <p>If you spot something worth documenting, submit it. Every entry helps build the dataset.</p>
-
             <h3 id="ebay-plugin">eBay Lookup Chrome Extension</h3>
 
             <p>A Chrome extension that adds eBay price lookups directly into Craigslist listings. See what the same item is selling for on eBay without leaving the page -- useful for figuring out whether that "great deal" is actually a great deal.</p>
@@ -533,7 +525,7 @@
             <p>A running inventory of things to find. Check them off as you go. Your progress saves automatically.</p>
 
             <div class="discovery-section">
-                <div class="discovery-counter" id="discovery-counter">0 / 6 discovered</div>
+                <div class="discovery-counter" id="discovery-counter">0 / 4 discovered</div>
 
 
 
@@ -547,16 +539,6 @@
                     <label class="discovery-label" for="disc-traffic-admin">Enter admin mode in Traffic Therapy</label>
                 </div>
 
-                <div class="discovery-item" data-id="dodgers-signup">
-                    <input type="checkbox" class="discovery-checkbox" id="disc-dodgers-signup">
-                    <label class="discovery-label" for="disc-dodgers-signup">Sign up for Dodgers deal notifications</label>
-                </div>
-
-                <div class="discovery-item" data-id="art-submission">
-                    <input type="checkbox" class="discovery-checkbox" id="disc-art-submission">
-                    <label class="discovery-label" for="disc-art-submission">Submit a piece of public art</label>
-                </div>
-
                 <div class="discovery-item" data-id="collisions-tile">
                     <input type="checkbox" class="discovery-checkbox" id="disc-collisions-tile">
                     <label class="discovery-label" for="disc-collisions-tile">Load any tile cluster on the collisions dashboard</label>
@@ -567,6 +549,14 @@
                     <label class="discovery-label" for="disc-field-guide">Find the link to this page</label>
                 </div>
             </div>
+        </section>
+
+        <section id="cookies">
+            <h2>Cookies</h2>
+
+            <p>This site counts visits with Google Analytics, and only after you accept the cookie banner. You can change your answer at any time.</p>
+
+            <p><button type="button" class="cookie-settings" data-cookie-settings>Change cookie settings</button></p>
         </section>
     </article>
 

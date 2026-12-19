@@ -6,7 +6,7 @@
     "dev": "node scripts/preview-site.mjs --drafts",
     "preview": "node scripts/preview-site.mjs",
     "post:new": "node scripts/new-post.mjs",
-    "test": "node --test scripts/test-site-build.mjs scripts/test-blog.mjs scripts/test-homepage-navigation.mjs"
+    "test": "node --test scripts/test-site-build.mjs scripts/test-blog.mjs scripts/test-homepage-navigation.mjs scripts/test-analytics-consent.mjs"
   },
   "engines": {
     "node": ">=22"

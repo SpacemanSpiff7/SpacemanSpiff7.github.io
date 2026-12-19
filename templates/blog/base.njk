@@ -22,8 +22,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Silkscreen&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/tokens.css?v=3">
-  <link rel="stylesheet" href="/css/blog.css?v=2">
-  <script defer src="/js/analytics.js?v=1"></script>
+  <link rel="stylesheet" href="/css/blog.css?v=3">
+  <script defer src="/js/analytics.js?v=2"></script>
   <script defer src="/js/animations.js?v=19"></script>
   {% if articleSchema %}<script type="application/ld+json">{{ articleSchema | jsonScript | safe }}</script>{% endif %}
 </head>
@@ -42,6 +42,7 @@
   <footer class="blog-footer">
     <a href="/#blog">← Back to portfolio</a>
     <a href="/blog/feed.xml">RSS feed</a>
+    <button type="button" data-cookie-settings>Cookie settings</button>
     <span>{{ blog.author | escape }}</span>
   </footer>
 </body>

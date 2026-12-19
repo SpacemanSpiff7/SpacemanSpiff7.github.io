@@ -119,7 +119,6 @@
     "tools/guide.html",
     "tools/la-collisions-dashboard.html",
     "tools/monte-carlo-sim-optimized.html",
-    "tools/public-art-submission.html",
     "tools/running-game.html",
     "tools/shopping-research.html",
     "tools/spine-editor.html",
@@ -136,5 +135,8 @@
   ],
   "optionalFiles": [
     "js/blob-motion.js"
+  ],
+  "analyticsPages": [
+    "sl-cut/index.html"
   ]
 }

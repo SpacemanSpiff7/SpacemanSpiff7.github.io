@@ -151,3 +151,56 @@ test('public analytics and Maps identifiers remain publishable', t => {
     const source = fixture(t, { 'app.js': JSON.stringify({ measurementId: 'G-P9G5CS83DZ', mapsBrowserKey: ['AI', 'za', 'a'.repeat(35)].join('') }) });
     assert.equal(buildSite({ source, manifest: { files: ['app.js'] } }).files.length, 1);
 });
+
+test('pages staged from another build get the shared analytics tag in the built copy only', t => {
+    const staged = '<!doctype html>\n<html>\n  <head>\n    <meta charset="utf-8" />\n  </head>\n  <body><header>Game</header></body>\n</html>\n';
+    const mention = '<head><!-- counted by /js/analytics.js --></head><body>googletagmanager.com/gtag/js</body>';
+    const source = fixture(t, { 'game/index.html': staged, 'mention.html': mention, 'plain.html': '<head></head>', 'js/analytics.js': 'window.sa = 1;' });
+    const manifest = { files: ['game/index.html', 'mention.html', 'plain.html', 'js/analytics.js'], analyticsPages: ['game/index.html', 'mention.html'] };
+    const built = file => fs.readFileSync(path.join(buildSite({ source, manifest }).output, file), 'utf8');
+
+    const first = built('game/index.html');
+    const tag = /<head>\n    <script defer src="\/js\/analytics\.js\?v=([0-9a-f]{8})"><\/script>\n    <meta charset="utf-8" \/>/.exec(first);
+    assert(tag, first);
+    assert.equal(first.match(/analytics\.js/g).length, 1);
+    assert.equal(first.replace(/\n    <script defer[^\n]+/, ''), staged);
+    // The staged file is left as delivered, and unlisted pages are not touched.
+    assert.equal(fs.readFileSync(path.join(source, 'game/index.html'), 'utf8'), staged);
+    assert.equal(built('plain.html'), '<head></head>');
+    // Text that merely mentions a tag does not excuse a listed page from being tagged.
+    assert.equal(built('mention.html').match(/<script defer src="\/js\/analytics\.js\?v=/g).length, 1);
+
+    // Changing the module changes the address, so browsers fetch the new copy.
+    fs.writeFileSync(path.join(source, 'js/analytics.js'), 'window.sa = 2;');
+    const next = /analytics\.js\?v=([0-9a-f]{8})/.exec(built('game/index.html'));
+    assert.notEqual(next[1], tag[1]);
+});
+
+test('a page that cannot be tagged stops publication instead of shipping uncounted', t => {
+    const source = fixture(t, {
+        'game/index.html': '<head></head>', 'headless.html': '<body></body>', 'data.json': '{}', 'js/analytics.js': '',
+        'own-module.html': '<head><script defer src="/js/analytics.js?v=1"></script></head>',
+        'own-tag.html': '<head><script async src="https://www.googletagmanager.com/gtag/js?id=G-OTHER"></script></head>',
+        'unquoted.html': '<head><script defer src=/js/analytics.js></script></head>',
+    });
+    const files = ['game/index.html', 'headless.html', 'data.json', 'js/analytics.js', 'own-module.html', 'own-tag.html', 'unquoted.html'];
+    for (const [manifest, message] of [
+        [{ files: ['game/index.html'], analyticsPages: ['game/index.html'] }, /Analytics pages require js\/analytics\.js/],
+        [{ files: ['js/analytics.js'], analyticsPages: ['game/index.html'] }, /Analytics page is not a published HTML file: game\/index\.html/],
+        [{ files, analyticsPages: ['data.json'] }, /Analytics page is not a published HTML file: data\.json/],
+        [{ files, analyticsPages: ['headless.html'] }, /Analytics page needs exactly one <head>: headless\.html/],
+        [{ files, analyticsPages: ['own-module.html'] }, /Analytics page already loads an analytics tag: own-module\.html/],
+        [{ files, analyticsPages: ['own-tag.html'] }, /Analytics page already loads an analytics tag: own-tag\.html/],
+        [{ files, analyticsPages: ['unquoted.html'] }, /Analytics page already loads an analytics tag: unquoted\.html/],
+        [{ files, analyticsPages: 'game/index.html' }, /analyticsPages must be a list/],
+    ]) {
+        assert.throws(() => buildSite({ source, manifest }), message);
+        assert.equal(fs.existsSync(path.join(source, '_site')), false);
+    }
+});
+
+test('the production manifest counts visits to The SL Cut', () => {
+    assert.deepEqual(publicManifest.analyticsPages, ['sl-cut/index.html']);
+    assert(publicManifest.files.includes('sl-cut/index.html'));
+    assert(publicManifest.files.includes('js/analytics.js'));
+});

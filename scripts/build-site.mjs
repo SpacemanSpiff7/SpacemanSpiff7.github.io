@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Fail-closed static publishing with a scoped Eleventy blog. Run: npm run build
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,6 +33,37 @@ function checkPublicContent(source, selected) {
             /["']private_key["']\s*:\s*["'][^"']{16,}["']/.test(content)) {
             throw new Error(`Potential Google service account private key in public file: ${relativePath}`);
         }
+    }
+}
+
+// Pages that another project builds and stages here whole (The SL Cut) are listed
+// under `analyticsPages`. The shared tag is added to the built copy only, so
+// restaging a new build cannot drop it and the staged file stays as delivered.
+const analyticsModule = 'js/analytics.js';
+
+function addAnalyticsTag(staging, selected, pages) {
+    if (!Array.isArray(pages)) throw new Error('analyticsPages must be a list');
+    if (pages.length === 0) return;
+    if (!selected.has(analyticsModule)) throw new Error(`Analytics pages require ${analyticsModule} in the manifest`);
+    // A content hash replaces the hand-bumped ?v= number the other pages carry.
+    const version = crypto.createHash('sha256').update(fs.readFileSync(path.join(staging, analyticsModule))).digest('hex').slice(0, 8);
+    const tag = `<script defer src="/${analyticsModule}?v=${version}"></script>`;
+    for (const relativePath of pages) {
+        if (!selected.has(relativePath) || !relativePath.endsWith('.html')) {
+            throw new Error(`Analytics page is not a published HTML file: ${relativePath}`);
+        }
+        const file = path.join(staging, relativePath);
+        const html = fs.readFileSync(file, 'utf8');
+        // A listed page is tagged here and nowhere else. One that already loads a tag
+        // would be counted twice, or by someone else's property, so it is refused.
+        if (/<script\b[^>]*\bsrc\s*=\s*["']?[^"'\s>]*(?:googletagmanager\.com\/gtag\/js|\/js\/analytics\.js)/i.test(html)) {
+            throw new Error(`Analytics page already loads an analytics tag: ${relativePath}`);
+        }
+        const heads = html.match(/<head(?:\s[^>]*)?>/gi) ?? [];
+        if (heads.length !== 1) throw new Error(`Analytics page needs exactly one <head>: ${relativePath}`);
+        // First in <head>: the module must run before the page's own scripts, so its
+        // consent banner sees key presses before the page's shortcut handlers do.
+        fs.writeFileSync(file, html.replace(heads[0], () => `${heads[0]}\n    ${tag}`));
     }
 }
 
@@ -146,6 +178,7 @@ export function buildSite({ source = path.resolve(scriptDirectory, '..'), manife
             fs.writeFileSync(destination, content);
             selected.add(relativePath);
         }
+        addAnalyticsTag(staging, selected, manifest.analyticsPages ?? []);
         checkPublicContent(staging, selected);
         const warnings = checkRuntimeReferences(staging, selected);
         fs.renameSync(staging, output);

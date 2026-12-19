@@ -52,9 +52,11 @@ When modifying `js/animations.js`, `js/main.js`, `js/blob-shapes.js`, or `js/blo
 
 When modifying `js/analytics.js`:
 1. Make your code changes
-2. Increment the version number across all 14 HTML pages that reference it (e.g., `?v=1` → `?v=2`)
-3. Pages: `index.html`, 7 files in `tools/`, `fakejira/index.html`, `fakejira/guide.html`, `traffic-therapy/index.html`, 2 files in `grocery-project-files/seasonal-produce/web/`
-4. Do NOT modify `curlbro/index.html` — it has its own GA4 setup
+2. Increment the version number in the 13 HTML pages and the blog template that reference it (e.g., `?v=2` → `?v=3`)
+3. Pages: `index.html`, 7 files in `tools/`, `fakejira/index.html`, `fakejira/guide.html`, `traffic-therapy/index.html`, 2 files in `grocery-project-files/seasonal-produce/web/`, plus `templates/blog/base.njk`
+4. Do NOT modify `curlbro/index.html` — it has its own GA4 setup and its own consent banner
+5. Do NOT add the tag to `sl-cut/index.html` — the build adds it (see Analytics and Consent)
+6. Run `node --test scripts/test-analytics-consent.mjs`
 
 This ensures users get fresh JavaScript immediately after deployment.
 
@@ -80,7 +82,7 @@ This ensures users get fresh JavaScript immediately after deployment.
 | `css/components.css` | Nav, hero, sections, scroll-snap, bottom controls, subnav dropdown |
 | `css/responsive.css` | Media queries, reduced motion, print styles, mobile subnav accordion |
 | `css/style.css` | Import wrapper for all CSS (used by tools) |
-| `js/analytics.js` | Shared GA4 module: Consent Mode v2, content grouping, `sa()` event helper (loaded on 14 pages, NOT CurlBro) |
+| `js/analytics.js` | Shared GA4 module: consent banner, content grouping, `sa()` event helper (NOT CurlBro) |
 | `js/blob-shapes.js` | Shape preset registry (`window.BLOB_SHAPES`) of shared-grid surfaces |
 | `js/blob-motion.js` | Pure section-anchor sampling for reversible scroll morphs |
 | `js/main.js` | Config reader, section renderers, `LINK_SETS`, grouped nav builder, progress indicator |
@@ -183,6 +185,26 @@ Registry details:
 - This includes code comments, UI elements, and generated content
 - Use text or icons instead for visual indicators
 
+### Analytics and Consent
+
+- `js/analytics.js` asks before measuring. The Google tag loads only after a visitor
+  clicks Accept in its banner; until then nothing is sent and `sa()` is silent.
+- The answer is kept in `localStorage` as `site_cookie_consent` (`granted` or `denied`).
+  Consent covers analytics only: ad signals stay denied. Global Privacy Control
+  counts as a refusal with no banner.
+- Any element with a `data-cookie-settings` attribute reopens the banner (blog footer and
+  the field guide have one). Rejecting after accepting sets Google's `ga-disable-<id>`
+  switch, so the loaded tag sends nothing more from that page, and removes the `_ga`
+  cookies. CurlBro shares those cookies, so it will see that visitor as new.
+- CurlBro asks for itself, with its own banner and key (`curlbro_cookie_consent`). The two
+  answers are independent: this module neither reads nor writes CurlBro's key.
+- The banner renders in a shadow root so it looks the same on every page. Keep the two
+  choices equally prominent. It keeps Enter, Space and Tab from reaching page shortcuts
+  while focus is inside it, which is why the module must load before a page's own scripts.
+- The SL Cut is built in another project and staged into `sl-cut/` whole, so its page is
+  listed under `analyticsPages` in `scripts/build-site-manifest.json` and
+  `scripts/build-site.mjs` adds the tag to the built copy. Restaging cannot drop it.
+
 ### Shape Presets and Scroll Motion
 
 Before changing a preset or its sampling, read **Continuous Shape Surfaces** in
@@ -236,8 +258,8 @@ The CSS is split into modular files for easier maintenance:
 
 Tools in `/tools/` currently use two live navigation approaches:
 
-**Pattern 1: SKIP_MAIN_SCRIPT + Standalone Nav** (2 tools)
-- `la-collisions-dashboard.html`, `public-art-submission.html`
+**Pattern 1: SKIP_MAIN_SCRIPT + Standalone Nav** (1 tool)
+- `la-collisions-dashboard.html`
 - Sets `window.SKIP_MAIN_SCRIPT = true` to prevent SPA component loading
 - Fully standalone with their own navigation structure
 
@@ -260,15 +282,6 @@ Tools in `/tools/` currently use two live navigation approaches:
 
 **When modifying**: Tiles are git-tracked. Regenerate with `scripts/preprocess-collisions.js` if source data changes.
 
-### Google API Integration
-One live tool in this repo integrates with Google services:
-
-**Public Art Submission** (`tools/public-art-submission.html`):
-- Integrates with Google Forms for submissions
-- Uses Google Forms field IDs that must be configured
-- Includes mobile camera/location features
-- See `docs/PUBLIC_ART_SUBMISSION_README.md` for setup
-
 ### Interactive Tools
 
 **Running Game** (`tools/running-game.html`): Browser-based game with localStorage high scores. See projects.json for details.
@@ -276,8 +289,6 @@ One live tool in this repo integrates with Google services:
 ### Mobile Optimizations
 - Touch-friendly 44px minimum touch targets
 - iOS Safari specific viewport and input handling
-- Camera integration with `capture="environment"`
-- Image compression for mobile uploads
 
 ## File Organization
 
@@ -310,7 +321,7 @@ One live tool in this repo integrates with Google services:
 │   ├── obj-to-preset.py            # Legacy standalone wireframe exporter
 │   ├── verify-blob-shapes.js       # Validate all shape presets load correctly
 │   └── preprocess-collisions.js    # Collision tile data preprocessing
-├── docs/                   # Setup guides for Google API tools
+├── docs/                   # Publishing guide, regression checklist, audits, legacy setup notes
 ├── CNAME                   # GitHub Pages domain configuration
 └── README.md               # Repository readme
 ```
@@ -321,9 +332,6 @@ One live tool in this repo integrates with Google services:
 - MapLibre GL 3.6.2 - Collision dashboard map rendering
 - Chart.js 4.4.0 - Temporal analysis charts
 - RBush 3.0.1 - Spatial indexing for collision tiles
-
-**Google APIs**:
-- Forms (public-art-submission.html)
 
 **Assets**:
 - Google Fonts (Inter, Silkscreen, IBM Plex Mono)
@@ -341,5 +349,5 @@ The site features are managed through `data/projects.json`:
 
 - **Custom domain**: Configured via CNAME file (simonelongo.com)
 - **Branch**: The GitHub Actions Pages workflow runs on pushes to `master`
-- **HTTPS**: Enabled for security (required for geolocation API)
+- **HTTPS**: Enabled for security
 - **Build process**: `node scripts/build-site.mjs` produces `_site/` from the public manifest; only `_site/` is uploaded

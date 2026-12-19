@@ -53,6 +53,9 @@ a:focus-visible { outline: 2px solid #e79b88; outline-offset: 6px; }
 .blog-footer { flex-wrap: wrap; gap: 1.5rem; font: 0.75rem/1.6 'IBM Plex Mono', monospace; color: var(--color-text-secondary); border-top: 1px solid rgb(255 255 255 / 14%); margin-top: 5rem; padding-block: 2rem; }
 .blog-footer span { margin-left: auto; }
 .blog-footer a { padding-block: 0.5rem; text-decoration: none; }
+.blog-footer button { min-height: 44px; padding: 0.5rem 0; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.blog-footer button:hover { color: #e79b88; }
+.blog-footer button:focus-visible { outline: 2px solid #e79b88; outline-offset: 6px; }
 .draft-banner { margin: 1rem auto 0; width: min(100% - 3rem, 48rem); padding: 0.75rem 1rem; border: 1px solid #d87962; color: #e79b88; font: 0.75rem/1.6 'IBM Plex Mono', monospace; }
 .draft-label { color: #e79b88; }
 .blog-empty { color: var(--color-text-secondary); padding-block: 2rem; }
