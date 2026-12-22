@@ -52,7 +52,7 @@ When modifying `js/animations.js`, `js/main.js`, `js/blob-shapes.js`, or `js/blo
 
 When modifying `js/analytics.js`:
 1. Make your code changes
-2. Increment the version number in the 13 HTML pages and the blog template that reference it (e.g., `?v=2` → `?v=3`)
+2. Increment the version number in the 13 HTML pages and the blog template that reference it (e.g., `?v=3` → `?v=4`)
 3. Pages: `index.html`, 7 files in `tools/`, `fakejira/index.html`, `fakejira/guide.html`, `traffic-therapy/index.html`, 2 files in `grocery-project-files/seasonal-produce/web/`, plus `templates/blog/base.njk`
 4. Do NOT modify `curlbro/index.html` — it has its own GA4 setup and its own consent banner
 5. Do NOT add the tag to `sl-cut/index.html` — the build adds it (see Analytics and Consent)
@@ -204,6 +204,15 @@ Registry details:
 - The SL Cut is built in another project and staged into `sl-cut/` whole, so its page is
   listed under `analyticsPages` in `scripts/build-site-manifest.json` and
   `scripts/build-site.mjs` adds the tag to the built copy. Restaging cannot drop it.
+- Play in The SL Cut is counted from one window event the game dispatches, `slcut:play`
+  (the game's `src/play-signals.js`). The module turns it into `slcut_new_game`,
+  `slcut_resume_game` or `slcut_mission_complete` (with `mission_id`): one start per page
+  load, each mission once, and only with consent. It reads the kind and a well-formed
+  mission id and nothing else, so no other detail the game adds can reach Google.
+  Play announced while the banner is still open is held in memory and counted only if
+  the visitor accepts.
+- `docs/analytics-reporting.md` defines every event and says how to read it in GA4 and
+  what the numbers cannot show. Update it when an event is added, renamed or removed.
 
 ### Shape Presets and Scroll Motion
 

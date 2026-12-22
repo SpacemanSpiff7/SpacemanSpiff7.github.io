@@ -267,3 +267,172 @@ test('garbage in storage counts as no answer', () => {
     assert.equal(page.body.length, 1);
     assert.deepEqual(page.head, []);
 });
+
+// Play in The SL Cut: the game dispatches slcut:play on the window (see docs/analytics-reporting.md).
+const play = (page, detail) => page.fire('slcut:play', { detail });
+const events = page => page.sent().filter(entry => entry[0] === 'event').map(entry => entry.slice(1));
+const accepted = { storage: { site_cookie_consent: 'granted' }, pathname: '/sl-cut/' };
+
+test('loading the game page counts no play; the first game begun counts once', () => {
+    const page = load(accepted);
+    assert.deepEqual(page.sent().map(entry => entry[0]), ['consent', 'js', 'config']);
+    assert.deepEqual(events(page), []);
+
+    play(page, { kind: 'new' });
+    assert.deepEqual(events(page), [['slcut_new_game', {}]]);
+    // Load last save, or Start over, later in the same page load is not another start.
+    play(page, { kind: 'resume' });
+    play(page, { kind: 'new' });
+    assert.deepEqual(events(page), [['slcut_new_game', {}]]);
+    // The site's other events keep working beside it.
+    page.context.sa('game_start', { level: 1 });
+    assert.deepEqual(events(page).at(-1), ['game_start', { level: 1 }]);
+});
+
+test('a resumed game has its own name', () => {
+    const page = load(accepted);
+    play(page, { kind: 'resume' });
+    play(page, { kind: 'new' });
+    play(page, { kind: 'resume' });
+    assert.deepEqual(events(page), [['slcut_resume_game', {}]]);
+});
+
+test('each completed mission is counted once, by its id, in order', () => {
+    const page = load(accepted);
+    play(page, { kind: 'new' });
+    play(page, { kind: 'mission', mission: 'delicate' });
+    play(page, { kind: 'mission', mission: 'delicate' });
+    play(page, { kind: 'mission', mission: 'dirty-money' });
+    play(page, { kind: 'mission', mission: 'delicate' });
+    assert.deepEqual(events(page), [
+        ['slcut_new_game', {}],
+        ['slcut_mission_complete', { mission_id: 'delicate' }],
+        ['slcut_mission_complete', { mission_id: 'dirty-money' }],
+    ]);
+});
+
+test('nothing but the kind and a well-formed mission id leaves the page', () => {
+    const page = load(accepted);
+    play(page, { kind: 'new', name: 'A Player', save: { cash: 40 }, pose: { x: 1, z: 2 }, mission: 'delicate' });
+    play(page, { kind: 'mission', mission: 'delicate', name: 'A Player', cash: 40, pose: { x: 1, z: 2 }, seconds: 91 });
+    assert.deepEqual(events(page), [['slcut_new_game', {}], ['slcut_mission_complete', { mission_id: 'delicate' }]]);
+
+    const before = page.sent().length;
+    const notIds = ['Dirty Money', 'DELICATE', 'a@b.co', '', ' ', '-lead', 'trail-', 'two--hyphens', 'under_score', 'dot.step',
+        'x'.repeat(41), 12, null, undefined, { toString: () => 'delicate' }, ['delicate']];
+    for (const mission of notIds) play(page, { kind: 'mission', mission });
+    for (const kind of ['load', 'page_view', 'Mission', '', 3, null, undefined]) play(page, { kind, mission: 'dirty-money' });
+    play(page, null);
+    page.fire('slcut:play', {});
+    page.fire('slcut:play', { detail: 'new' });
+    assert.equal(page.sent().length, before);
+    // A refused id does not use up the real one.
+    play(page, { kind: 'mission', mission: 'x'.repeat(40) });
+    play(page, { kind: 'mission', mission: 'dirty-money' });
+    assert.deepEqual(events(page).slice(2), [
+        ['slcut_mission_complete', { mission_id: 'x'.repeat(40) }],
+        ['slcut_mission_complete', { mission_id: 'dirty-money' }],
+    ]);
+});
+
+test('play before the banner is answered is held: counted on Accept, dropped on Reject', () => {
+    for (const storageBlocked of [false, true]) {
+        const page = load({ pathname: '/sl-cut/', storageBlocked });
+        play(page, { kind: 'new' });
+        play(page, { kind: 'mission', mission: 'delicate' });
+        assert.deepEqual(page.sent(), []);
+        assert.deepEqual(page.head, []);
+        assert.deepEqual(page.store, {});
+        page.choose('granted');
+        assert.deepEqual(page.sent().map(entry => entry[0]), ['consent', 'js', 'config', 'event', 'event']);
+        assert.deepEqual(events(page), [['slcut_new_game', {}], ['slcut_mission_complete', { mission_id: 'delicate' }]]);
+        // Held play was announced already: it is not counted a second time.
+        play(page, { kind: 'new' });
+        play(page, { kind: 'mission', mission: 'delicate' });
+        assert.equal(events(page).length, 2);
+    }
+
+    for (const storageBlocked of [false, true]) {
+        const page = load({ pathname: '/sl-cut/', storageBlocked });
+        play(page, { kind: 'resume' });
+        play(page, { kind: 'mission', mission: 'delicate' });
+        page.choose('denied');
+        play(page, { kind: 'mission', mission: 'dirty-money' });
+        assert.deepEqual(page.sent(), []);
+        assert.deepEqual(page.head, []);
+        // Changing the answer later does not bring back what was refused.
+        page.openSettings();
+        page.choose('granted');
+        assert.deepEqual(page.sent().map(entry => entry[0]), ['consent', 'js', 'config']);
+        play(page, { kind: 'resume' });
+        play(page, { kind: 'mission', mission: 'delicate' });
+        play(page, { kind: 'mission', mission: 'dirty-money' });
+        assert.deepEqual(events(page), []);
+    }
+});
+
+test('a visitor who refused, or sends Global Privacy Control, has no play counted', () => {
+    const everything = page => {
+        play(page, { kind: 'new' });
+        play(page, { kind: 'resume' });
+        play(page, { kind: 'mission', mission: 'delicate' });
+    };
+    const refused = load({ storage: { site_cookie_consent: 'denied' }, pathname: '/sl-cut/' });
+    everything(refused);
+    assert.deepEqual(refused.sent(), []);
+    assert.deepEqual(refused.head, []);
+
+    for (const storage of [{}, { site_cookie_consent: 'granted' }]) {
+        const signalled = load({ gpc: true, storage, pathname: '/sl-cut/' });
+        everything(signalled);
+        // Closing the notice is not an answer either.
+        signalled.openSettings();
+        signalled.choose('close');
+        everything(signalled);
+        assert.deepEqual(signalled.sent(), []);
+        assert.deepEqual(signalled.head, []);
+    }
+});
+
+test('withdrawing consent stops play being counted, here or from another tab', () => {
+    const page = load({ ...accepted, cookies: ['_ga'] });
+    page.context.document.body.firstChild = null;
+    play(page, { kind: 'new' });
+    page.openSettings();
+    page.choose('denied');
+    const before = page.sent().length;
+    play(page, { kind: 'mission', mission: 'delicate' });
+    assert.equal(page.sent().length, before);
+    assert.equal(page.disabled(), true);
+    // Accepting again counts what happens from then on, and nothing from the gap.
+    page.openSettings();
+    page.choose('granted');
+    play(page, { kind: 'new' });
+    play(page, { kind: 'mission', mission: 'delicate' });
+    play(page, { kind: 'mission', mission: 'dirty-money' });
+    assert.deepEqual(events(page), [['slcut_new_game', {}], ['slcut_mission_complete', { mission_id: 'dirty-money' }]]);
+
+    const elsewhere = load(accepted);
+    elsewhere.store.site_cookie_consent = 'denied';
+    elsewhere.fire('storage', { key: 'site_cookie_consent' });
+    const after = elsewhere.sent().length;
+    play(elsewhere, { kind: 'new' });
+    play(elsewhere, { kind: 'mission', mission: 'delicate' });
+    assert.equal(elsewhere.sent().length, after);
+});
+
+test('an answer given in another tab settles held play the same way', () => {
+    const yes = load({ pathname: '/sl-cut/' });
+    play(yes, { kind: 'resume' });
+    yes.store.site_cookie_consent = 'granted';
+    yes.fire('storage', { key: 'site_cookie_consent' });
+    assert.deepEqual(events(yes), [['slcut_resume_game', {}]]);
+
+    const no = load({ pathname: '/sl-cut/' });
+    play(no, { kind: 'resume' });
+    no.store.site_cookie_consent = 'denied';
+    no.fire('pageshow', { persisted: true });
+    no.store.site_cookie_consent = 'granted';
+    no.fire('storage', { key: 'site_cookie_consent' });
+    assert.deepEqual(no.sent().map(entry => entry[0]), ['consent', 'js', 'config']);
+});

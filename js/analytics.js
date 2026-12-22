@@ -2,7 +2,9 @@
    Consent first: the Google tag loads only after the visitor accepts the
    banner below. Also provides content grouping and the sa() event helper.
    Any element with a data-cookie-settings attribute reopens the banner.
-   Load with: <script defer src="/js/analytics.js?v=2"></script>            */
+   Counts play in The SL Cut from the game's own slcut:play event.
+   Reading the numbers: docs/analytics-reporting.md
+   Load with: <script defer src="/js/analytics.js?v=3"></script>            */
 
 window.dataLayer = window.dataLayer || [];
 function gtag(){dataLayer.push(arguments);}
@@ -19,6 +21,8 @@ function gtag(){dataLayer.push(arguments);}
   var banner = null;       // the open banner, if any
   var returnFocus = null;  // where focus was when Cookie settings opened it
   var DISABLE = 'ga-disable-' + MEASUREMENT_ID;   // Google's switch: blocks every hit
+  var played = {};         // play this page load has already announced (section 9)
+  var waiting = [];        // play announced before the banner was answered; null once it is
 
   // 2. Event helper with 500ms debounce per event name. Silent without consent.
   var timers = {};
@@ -71,12 +75,17 @@ function gtag(){dataLayer.push(arguments);}
     document.head.appendChild(gtagScript);
     gtag('js', new Date());
     gtag('config', MEASUREMENT_ID, { content_group: contentGroup() });
+    // Play that began while the banner was still open is counted now, once
+    var held = waiting || [];
+    waiting = null;
+    held.forEach(function(entry) { gtag('event', entry[0], entry[1]); });
   }
 
   // 4. Withdrawal: stop sending and remove the cookies Analytics set. Denying
   // consent alone is not enough: a loaded tag would keep sending cookieless hits.
   function stop() {
     measuring = false;
+    waiting = null;
     window[DISABLE] = true;
     gtag('consent', 'update', { analytics_storage: 'denied' });
     var labels = location.hostname.split('.');
@@ -88,6 +97,12 @@ function gtag(){dataLayer.push(arguments);}
         document.cookie = name + '=; Max-Age=0; path=/; domain=.' + labels.slice(i).join('.');
       }
     });
+  }
+
+  // A refusal also drops any play held while the banner was open
+  function refuse() {
+    waiting = null;
+    if (measuring) stop();
   }
 
   function decision() {
@@ -157,7 +172,7 @@ function gtag(){dataLayer.push(arguments);}
       if (choice === 'close') return;
       try { localStorage.setItem(CONSENT_KEY, choice); } catch (e) { /* asked again on the next page */ }
       if (choice === 'granted') start();
-      else if (measuring) stop();
+      else refuse();
     });
 
     // Early in the document, so keyboard and screen-reader users reach it soon
@@ -185,7 +200,7 @@ function gtag(){dataLayer.push(arguments);}
     var decided = decision();
     if (decided) closeBanner();
     if (decided === 'granted') start();
-    else if (decided === 'denied' && measuring) stop();
+    else if (decided === 'denied') refuse();
   }
   window.addEventListener('pageshow', function(event) { if (event.persisted) follow(); });
   window.addEventListener('storage', function(event) { if (event.key === CONSENT_KEY) follow(); });
@@ -197,10 +212,34 @@ function gtag(){dataLayer.push(arguments);}
     openBanner(true);
   });
 
+  // 9. Play in The SL Cut. The game announces on the window when a game is begun
+  // or resumed from its menu and when a story mission is completed; it measures
+  // nothing itself. A page load counts one start (the first) and each mission
+  // once. Only the kind and a mission id that looks like an id are read: nothing
+  // else the event carries can reach Google.
+  function count(name, params) {
+    if (measuring) gtag('event', name, params);
+    else if (waiting) waiting.push([name, params]);
+  }
+  window.addEventListener('slcut:play', function(event) {
+    var detail = event && event.detail;
+    var kind = detail && detail.kind;
+    if (kind === 'new' || kind === 'resume') {
+      if (played.start) return;
+      played.start = true;
+      count(kind === 'new' ? 'slcut_new_game' : 'slcut_resume_game', {});
+    } else if (kind === 'mission') {
+      var id = detail.mission;
+      if (typeof id !== 'string' || id.length > 40 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) return;
+      if (played['mission:' + id]) return;
+      played['mission:' + id] = true;
+      count('slcut_mission_complete', { mission_id: id });
+    }
+  });
+
   var decided = decision();
   if (decided === 'granted') start();
-  else if (!decided) {
-    if (document.body) openBanner(false);
-    else document.addEventListener('DOMContentLoaded', function() { openBanner(false); });
-  }
+  else if (decided === 'denied') refuse();
+  else if (document.body) openBanner(false);
+  else document.addEventListener('DOMContentLoaded', function() { openBanner(false); });
 })();
