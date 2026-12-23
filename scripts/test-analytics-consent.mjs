@@ -436,3 +436,28 @@ test('an answer given in another tab settles held play the same way', () => {
     no.fire('storage', { key: 'site_cookie_consent' });
     assert.deepEqual(no.sent().map(entry => entry[0]), ['consent', 'js', 'config']);
 });
+
+test('a mission id that reads like one of the module\'s own marks is still counted', () => {
+    const page = load(accepted);
+    play(page, { kind: 'new' });
+    // Neither the start mark nor an inherited object key may swallow a real id.
+    for (const mission of ['start', 'constructor', 'start', 'constructor']) play(page, { kind: 'mission', mission });
+    assert.deepEqual(events(page), [
+        ['slcut_new_game', {}],
+        ['slcut_mission_complete', { mission_id: 'start' }],
+        ['slcut_mission_complete', { mission_id: 'constructor' }],
+    ]);
+});
+
+test('Global Privacy Control still refuses when an answer arrives from another tab', () => {
+    for (const storage of [{}, { site_cookie_consent: 'granted' }]) {
+        const page = load({ gpc: true, storage, pathname: '/sl-cut/' });
+        play(page, { kind: 'new' });
+        page.store.site_cookie_consent = 'granted';
+        page.fire('storage', { key: 'site_cookie_consent' });
+        page.fire('pageshow', { persisted: true });
+        play(page, { kind: 'mission', mission: 'delicate' });
+        assert.deepEqual(page.sent(), []);
+        assert.deepEqual(page.head, []);
+    }
+});
