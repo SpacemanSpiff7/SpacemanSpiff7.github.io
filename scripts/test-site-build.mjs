@@ -204,3 +204,63 @@ test('the production manifest counts visits to The SL Cut', () => {
     assert(publicManifest.files.includes('sl-cut/index.html'));
     assert(publicManifest.files.includes('js/analytics.js'));
 });
+
+test('a declared endpoint may be called; anything else a page fetches must still be a published file', t => {
+    const source = fixture(t, {
+        'index.html': '<script src="app.js"></script>',
+        'game/index.html': '<script src="/app.js"></script>',
+        'app.js': 'fetch("/count", { method: "POST", body: "{}" })',
+        'data.json': '{}',
+    });
+    const files = ['index.html', 'game/index.html', 'app.js'];
+    // Nothing answers /count on a static host unless the manifest says a Worker does.
+    assert.throws(() => buildSite({ source, manifest: { files } }), /references unpublished file count/);
+    const result = buildSite({ source, manifest: { files, endpoints: ['count'] } });
+    assert.deepEqual(result.files, ['app.js', 'game/index.html', 'index.html']);
+    assert.equal(fs.existsSync(path.join(result.output, 'count')), false);
+    // The allowance covers that address only, and only as something to call.
+    fs.writeFileSync(path.join(source, 'app.js'), 'fetch("/count"); fetch("/tally")');
+    assert.throws(() => buildSite({ source, manifest: { files, endpoints: ['count'] } }), /references unpublished file tally/);
+    for (const [address, missing] of [['/count/x', 'count/x'], ['/counter', 'counter'], ['/count.json', 'count.json']]) {
+        fs.writeFileSync(path.join(source, 'app.js'), `fetch("${address}")`);
+        assert.throws(() => buildSite({ source, manifest: { files, endpoints: ['count'] } }), new RegExp(`references unpublished file ${missing.replace('.', '\\.')}$`));
+    }
+    fs.writeFileSync(path.join(source, 'app.js'), 'fetch("count")');
+    assert.throws(() => buildSite({ source, manifest: { files, endpoints: ['count'] } }), /game\/index\.html references unpublished file game\/count/);
+    fs.writeFileSync(path.join(source, 'app.js'), '');
+    fs.writeFileSync(path.join(source, 'index.html'), '<script src="/count"></script>');
+    assert.throws(() => buildSite({ source, manifest: { files, endpoints: ['count'] } }), /references unpublished file count/);
+});
+
+test('an endpoint that is misdeclared, or that would hide a published file, stops publication', t => {
+    const source = fixture(t, { 'index.html': '', 'count/index.html': '', 'count/data.json': '{}', 'js/app.js': '' });
+    // A file, not a folder, at the same address.
+    const flat = fixture(t, { 'index.html': '', 'count': 'a file', 'count.html': '', 'counter.html': '' });
+    assert.throws(() => buildSite({ source: flat, manifest: { files: ['index.html', 'count'], endpoints: ['count'] } }), /Endpoint would hide a published file: count/);
+    // The static host also answers /count from count.html.
+    assert.throws(() => buildSite({ source: flat, manifest: { files: ['index.html', 'count.html'], endpoints: ['count'] } }), /Endpoint would hide a published file: count/);
+    assert.equal(fs.existsSync(path.join(flat, '_site')), false);
+    // A neighbour that merely starts with the same letters is not hidden.
+    assert.deepEqual(buildSite({ source: flat, manifest: { files: ['index.html', 'counter.html'], endpoints: ['count'] } }).files, ['counter.html', 'index.html']);
+    fs.rmSync(path.join(flat, '_site'), { recursive: true });
+    for (const [manifest, message] of [
+        [{ files: ['index.html'], endpoints: 'count' }, /endpoints must be a list/],
+        [{ files: ['index.html'], endpoints: ['/count'] }, /Invalid endpoint: \/count/],
+        [{ files: ['index.html'], endpoints: ['../count'] }, /Invalid endpoint|Forbidden public file/],
+        [{ files: ['index.html'], endpoints: ['Count'] }, /Invalid endpoint: Count/],
+        [{ files: ['index.html'], endpoints: ['count?x=1'] }, /Invalid endpoint/],
+        [{ files: ['index.html'], endpoints: [''] }, /Invalid endpoint/],
+        [{ files: ['index.html'], endpoints: [7] }, /Invalid endpoint/],
+        [{ files: ['index.html', 'count/index.html'], endpoints: ['count'] }, /Endpoint would hide a published file: count/],
+        [{ files: ['index.html', 'count/data.json'], endpoints: ['count'] }, /Endpoint would hide a published file: count/],
+        [{ files: ['index.html', 'js/app.js'], endpoints: ['js'] }, /Endpoint would hide a published file: js/],
+    ]) {
+        assert.throws(() => buildSite({ source, manifest }), message);
+        assert.equal(fs.existsSync(path.join(source, '_site')), false);
+    }
+});
+
+test('the production manifest declares the play counter and publishes none of its source', () => {
+    assert.deepEqual(publicManifest.endpoints, ['count']);
+    assert.deepEqual(publicManifest.files.filter(file => file === 'count' || file.startsWith('count/') || file.startsWith('play-counter/')), []);
+});

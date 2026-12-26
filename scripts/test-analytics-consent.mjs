@@ -6,8 +6,8 @@ import vm from 'node:vm';
 const source = fs.readFileSync(new URL('../js/analytics.js', import.meta.url), 'utf8');
 
 // Run the module against the few browser objects it touches.
-function load({ storage = {}, gpc = false, pathname = '/', ownTag = false, storageBlocked = false, cookies = [], noBody = false } = {}) {
-    const page = { head: [], body: [], windowOn: [], documentOn: {}, store: { ...storage }, jar: [...cookies], expired: [], focused: 0, returned: 0 };
+function load({ storage = {}, gpc = false, pathname = '/', ownTag = false, storageBlocked = false, cookies = [], noBody = false, hostname = 'simonelongo.com', counter = 'up' } = {}) {
+    const page = { head: [], body: [], windowOn: [], documentOn: {}, store: { ...storage }, jar: [...cookies], expired: [], focused: 0, returned: 0, posts: [], guarded: 0 };
     const element = tag => ({
         tag, style: {}, on: {}, removed: false,
         addEventListener(type, handler) { (this.on[type] ??= []).push(handler); },
@@ -16,8 +16,10 @@ function load({ storage = {}, gpc = false, pathname = '/', ownTag = false, stora
     });
     const body = { firstChild: null, insertBefore(node, before) { assert.equal(before, this.firstChild); page.body.unshift(node); } };
     const context = {
-        location: { pathname, hostname: 'simonelongo.com' },
-        navigator: { globalPrivacyControl: gpc },
+        // Real-looking browser details: if any of them leaked into a request, the exact-body checks below would show it.
+        location: { pathname, hostname, href: `https://${hostname}${pathname}?from=newsletter`, search: '?from=newsletter' },
+        navigator: { globalPrivacyControl: gpc, userAgent: 'TestBrowser/1.0 (TestOS)', language: 'en-US', languages: ['en-US'], platform: 'TestOS' },
+        screen: { width: 1512, height: 982 },
         setTimeout: () => 0,
         localStorage: {
             getItem(key) { if (storageBlocked) throw new Error('blocked'); return page.store[key] ?? null; },
@@ -29,6 +31,8 @@ function load({ storage = {}, gpc = false, pathname = '/', ownTag = false, stora
             head: { appendChild: node => page.head.push(node) },
             body: noBody ? null : body,
             activeElement: { isConnected: true, focus() { page.returned += 1; } },
+            referrer: 'https://referrer.example/article',
+            title: 'The SL Cut',
             addEventListener(type, handler) { (page.documentOn[type] ??= []).push(handler); },
             get cookie() { return page.jar.map(name => `${name}=1`).join('; '); },
             set cookie(value) {
@@ -39,6 +43,15 @@ function load({ storage = {}, gpc = false, pathname = '/', ownTag = false, stora
         },
         addEventListener(type, handler, capture) { page.windowOn.push({ type, handler, capture: capture === true }); },
     };
+    // The site's own play counter. 'up' answers; 'broken' throws as a blocked request would; 'none' is a browser without fetch.
+    if (counter !== 'none') {
+        context.fetch = (url, init) => {
+            page.posts.push({ url, init: JSON.parse(JSON.stringify(init)) });
+            if (counter === 'broken') throw new Error('blocked');
+            // A send whose failure nobody handles would surface as an error on the page.
+            return { catch(handler) { assert.equal(typeof handler, 'function'); page.guarded += 1; return this; } };
+        };
+    }
     context.window = context;
     vm.runInNewContext(source, context);
     const fire = (type, event = {}) => page.windowOn.filter(entry => entry.type === type).forEach(entry => entry.handler(event));
@@ -47,6 +60,10 @@ function load({ storage = {}, gpc = false, pathname = '/', ownTag = false, stora
         get banner() { return page.body[0]; },
         // Plain copies: values made inside the module's realm have their own prototypes.
         sent: () => JSON.parse(JSON.stringify(context.dataLayer.map(entry => [...entry]))),
+        // What reached the site's own counter, in order.
+        tallied: () => page.posts.map(post => JSON.parse(post.init.body)),
+        // How many of those sends had a failure handler attached.
+        guardedCount: () => page.guarded,
         choose(value) { page.body[0].root.on.click[0]({ target: { getAttribute: name => (name === 'data-consent' ? value : null) } }); },
         openSettings() {
             let prevented = 0;
@@ -460,4 +477,148 @@ test('Global Privacy Control still refuses when an answer arrives from another t
         assert.deepEqual(page.sent(), []);
         assert.deepEqual(page.head, []);
     }
+});
+
+// The site's own play counter (play-counter/): a running total with no cookie and no visitor id.
+test('play reaches the site\'s own counter without waiting for an answer, once per page load', () => {
+    const page = load({ pathname: '/sl-cut/' });
+    assert.deepEqual(page.posts, []);
+    play(page, { kind: 'new' });
+    play(page, { kind: 'resume' });
+    play(page, { kind: 'mission', mission: 'delicate' });
+    play(page, { kind: 'mission', mission: 'delicate' });
+    assert.deepEqual(page.tallied(), [{ e: 'new', c: 0 }, { e: 'mission', m: 'delicate', c: 0 }]);
+    // One small same-site request each: no cookies, and it survives the page closing.
+    for (const post of page.posts) {
+        assert.equal(post.url, '/count');
+        assert.deepEqual(Object.keys(post.init).sort(), ['body', 'credentials', 'keepalive', 'method']);
+        assert.equal(post.init.method, 'POST');
+        assert.equal(post.init.credentials, 'omit');
+        assert.equal(post.init.keepalive, true);
+    }
+    assert.equal(page.guardedCount(), 2);
+    // Google still hears nothing until the visitor accepts.
+    assert.deepEqual(page.sent(), []);
+    assert.deepEqual(page.head, []);
+    assert.deepEqual(page.store, {});
+});
+
+test('a visitor who accepted is marked as such on the counter', () => {
+    const page = load(accepted);
+    play(page, { kind: 'resume' });
+    play(page, { kind: 'mission', mission: 'dirty-money' });
+    assert.deepEqual(page.tallied(), [{ e: 'resume', c: 1 }, { e: 'mission', m: 'dirty-money', c: 1 }]);
+    assert.deepEqual(events(page), [['slcut_resume_game', {}], ['slcut_mission_complete', { mission_id: 'dirty-money' }]]);
+});
+
+test('play held until Accept is sent again marked as held, so a region that waits for consent counts it once', () => {
+    for (const storageBlocked of [false, true]) {
+        const page = load({ pathname: '/sl-cut/', storageBlocked });
+        play(page, { kind: 'new' });
+        play(page, { kind: 'mission', mission: 'delicate' });
+        page.choose('granted');
+        assert.deepEqual(page.tallied(), [
+            { e: 'new', c: 0 },
+            { e: 'mission', m: 'delicate', c: 0 },
+            { e: 'new', c: 1, h: 1 },
+            { e: 'mission', m: 'delicate', c: 1, h: 1 },
+        ]);
+        // Play after the answer is ordinary accepted play, and repeats stay silent.
+        play(page, { kind: 'mission', mission: 'dirty-money' });
+        play(page, { kind: 'mission', mission: 'delicate' });
+        play(page, { kind: 'new' });
+        assert.deepEqual(page.tallied().slice(4), [{ e: 'mission', m: 'dirty-money', c: 1 }]);
+        assert.equal(page.guardedCount(), 5);
+    }
+});
+
+test('a refusal, Global Privacy Control or a withdrawal keeps play off the counter', () => {
+    const everything = page => {
+        play(page, { kind: 'new' });
+        play(page, { kind: 'resume' });
+        play(page, { kind: 'mission', mission: 'delicate' });
+        play(page, { kind: 'mission', mission: 'dirty-money' });
+    };
+    // Refused on an earlier visit, or the browser sends the signal, even over a stored yes.
+    for (const options of [{ storage: { site_cookie_consent: 'denied' } }, { gpc: true }, { gpc: true, storage: { site_cookie_consent: 'granted' } }]) {
+        const page = load({ pathname: '/sl-cut/', ...options });
+        everything(page);
+        assert.deepEqual(page.posts, []);
+    }
+    // Rejecting stops it from that moment, with or without storage, and nothing held is sent.
+    for (const storageBlocked of [false, true]) {
+        const page = load({ pathname: '/sl-cut/', storageBlocked });
+        play(page, { kind: 'new' });
+        page.choose('denied');
+        everything(page);
+        assert.deepEqual(page.tallied(), [{ e: 'new', c: 0 }]);
+    }
+    // Withdrawing on this page, or in another tab.
+    const here = load(accepted);
+    play(here, { kind: 'new' });
+    here.openSettings();
+    here.choose('denied');
+    everything(here);
+    assert.deepEqual(here.tallied(), [{ e: 'new', c: 1 }]);
+    const elsewhere = load(accepted);
+    elsewhere.store.site_cookie_consent = 'denied';
+    elsewhere.fire('storage', { key: 'site_cookie_consent' });
+    everything(elsewhere);
+    assert.deepEqual(elsewhere.posts, []);
+    // Accepting again resumes it for play not yet announced on this page.
+    here.openSettings();
+    here.choose('granted');
+    play(here, { kind: 'mission', mission: 'delicate' });
+    play(here, { kind: 'mission', mission: 'night-shift' });
+    assert.deepEqual(here.tallied(), [{ e: 'new', c: 1 }, { e: 'mission', m: 'night-shift', c: 1 }]);
+});
+
+test('the counter is sent the event, a well-formed mission id and the two marks, and nothing else', () => {
+    const page = load({ pathname: '/sl-cut/' });
+    play(page, { kind: 'new', name: 'Sam', save: { cash: 40 }, mission: 'delicate', position: [1, 2] });
+    for (const mission of [undefined, null, 7, '', 'Delicate', 'two words', '-lead', 'trail-', 'a--b', 'x'.repeat(41), { toString: () => 'delicate' }]) {
+        play(page, { kind: 'mission', mission, name: 'Sam' });
+    }
+    play(page, { kind: 'mission', mission: 'delicate', name: 'Sam', seconds: 311 });
+    play(page, { kind: 'side-job', mission: 'delicate' });
+    play(page, undefined);
+    assert.deepEqual(page.tallied(), [{ e: 'new', c: 0 }, { e: 'mission', m: 'delicate', c: 0 }]);
+    assert.deepEqual(page.posts.map(post => post.init.body), ['{"e":"new","c":0}', '{"e":"mission","c":0,"m":"delicate"}']);
+});
+
+test('a copy of the page on another host, or a browser without fetch, sends the counter nothing', () => {
+    for (const options of [{ hostname: 'localhost' }, { hostname: '127.0.0.1' }, { hostname: 'simonelongo.com.example.org' }, { counter: 'none' }]) {
+        const page = load({ ...accepted, ...options });
+        play(page, { kind: 'new' });
+        play(page, { kind: 'mission', mission: 'delicate' });
+        assert.deepEqual(page.posts, []);
+        // Analytics the visitor accepted is unaffected.
+        assert.deepEqual(events(page), [['slcut_new_game', {}], ['slcut_mission_complete', { mission_id: 'delicate' }]]);
+    }
+});
+
+test('a counter that cannot be reached never disturbs the page or the visitor\'s analytics', () => {
+    const page = load({ ...accepted, counter: 'broken' });
+    play(page, { kind: 'new' });
+    play(page, { kind: 'mission', mission: 'delicate' });
+    assert.equal(page.posts.length, 2);
+    assert.deepEqual(events(page), [['slcut_new_game', {}], ['slcut_mission_complete', { mission_id: 'delicate' }]]);
+    // Held play is still handed to Google when the counter is down.
+    const waiting = load({ pathname: '/sl-cut/', counter: 'broken' });
+    play(waiting, { kind: 'resume' });
+    waiting.choose('granted');
+    assert.deepEqual(events(waiting), [['slcut_resume_game', {}]]);
+});
+
+test('the banner says what is counted without cookies and what each answer does', () => {
+    const asked = load({ pathname: '/sl-cut/' }).banner.root.innerHTML;
+    assert.match(asked, /counts visits and game plays without cookies/);
+    assert.match(asked, /Accept to also allow Google Analytics cookies/);
+    // A visitor outside the opt-in regions may already have been counted when they answer.
+    assert.match(asked, /Reject keeps Google Analytics off and stops counting your game plays from then on/);
+    assert.doesNotMatch(asked, /leaves you out of the play count/);
+    assert.doesNotMatch(asked, /Analytics stays off unless you accept/);
+    const signalled = load({ gpc: true });
+    signalled.openSettings();
+    assert.match(signalled.banner.root.innerHTML, /Global Privacy Control signal, so Google Analytics and the play count stay off/);
 });

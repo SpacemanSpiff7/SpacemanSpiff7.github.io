@@ -4,10 +4,15 @@ What each number in Google Analytics (property `G-P9G5CS83DZ`) means, how to get
 out, and what it cannot tell you. Update this file whenever an event is added, renamed
 or removed.
 
-## 1. Who is counted
+There are two sources. Sections 1 to 6 describe Google Analytics, which only sees
+visitors who accept the banner. Section 7 describes the site's own play counter, which
+keeps plain totals of play in The SL Cut without cookies and reaches most visitors.
+
+## 1. Who is counted (Google Analytics)
 
 Only visitors who have accepted the cookie banner, on this visit or an earlier one.
-Until a visitor accepts, the Google tag is not on the page at all, so nothing is sent.
+Until a visitor accepts, the Google tag is not on the page at all, so nothing is sent
+to Google.
 
 - A visitor who clicks Reject, ignores the banner, or whose browser sends Global Privacy
   Control is never counted, and Google does not estimate them. Google's own wording for
@@ -58,7 +63,7 @@ The game measures nothing and stores nothing. It dispatches one event on the win
 whether to count it. From that event it reads the kind and a mission id that looks like
 an id (lower-case letters, digits and single hyphens, 40 characters at most); anything
 else the event carries is ignored, so no name, position, money, timing or save content
-can reach Google from here.
+can leave the page from here, to Google or to the site's own counter.
 
 ### Exactly what is and is not counted
 
@@ -70,7 +75,8 @@ can reach Google from here.
 - **A mission counts when it completes**, not when it is started, failed or retried, and
   not for the steps after the reward. Loading a save in which a mission is already done
   sends nothing. The game refuses to complete the same mission twice in one save.
-- **Consent decides everything.** Accepted before playing: counted as it happens. Banner
+- **Consent decides everything Google sees.** (The site's own counter follows the rules
+  in section 7.) Accepted before playing: counted as it happens. Banner
   still open: the play is held in the page's memory and sent only if the visitor then
   accepts, on this page or in another tab of the site; Reject discards it and a later
   change of mind does not bring it back.
@@ -223,8 +229,139 @@ it.
 5. Finish the first mission: `slcut_mission_complete` appears once.
 6. In another private window click Reject and play: nothing new appears.
 
-Note the date of the test so it is not mistaken for visitors.
+For the site's own counter, open the browser's developer tools on the Network tab
+first, in a private window, and leave the banner unanswered:
+
+1. Wait on the title screen: there is no request to `/count`.
+2. Press New game: one `POST /count` appears. Status 204 means counted. Status 202
+   means deliberately not counted, which is what an opt-in region returns until the
+   visitor accepts.
+3. Click Reject, then keep playing through a mission: no further request to `/count`.
+4. `npm run report` in `play-counter/` shows the new game in today's UTC date.
+
+Note the date of the test so it is not mistaken for visitors. A test adds to the
+counter's totals for good: it has no way to tell your play from anyone else's.
 
 Automated checks of the same paths: `node --test scripts/test-analytics-consent.mjs`
-here, and `tests/play-signals.test.mjs` and `tests/browser/play-signals.test.mjs` in the
-game project.
+and `node --test play-counter/tests/*.test.js` here, and `tests/play-signals.test.mjs`
+and `tests/browser/play-signals.test.mjs` in the game project.
+
+## 7. The site's own play counter
+
+Google Analytics misses every visitor who rejects or ignores the banner. The play
+counter is a second, independent count of the same three play signals from section 2,
+kept by a small Cloudflare Worker on this domain (`play-counter/`, answering
+`POST https://simonelongo.com/count`). It uses no cookie and no visitor id.
+
+### Status: check before trusting a number
+
+The counter was built on 2026-12-24 and had not been deployed when this was written.
+It counts only once two things are live: the Worker, and a site build whose
+`js/analytics.js` sends to it. To see whether the Worker is live, run
+`curl -s -o /dev/null -w '%{http_code}' -X POST https://simonelongo.com/count`.
+It prints 403 when the Worker answers (it refuses a request that does not come from the
+site's own pages) and 405 while only the static site is there. There are no totals
+before the day both went live; the earliest `day` in the report is that day.
+
+### Who is counted
+
+- **Outside the opt-in regions:** every visitor who plays, including visitors who never
+  answer the banner. The exceptions are a visitor who clicked Reject, and a browser that
+  sends Global Privacy Control: neither sends the counter anything.
+- **Inside the opt-in regions:** only visitors who have accepted the banner. Play that
+  happens before they accept is counted at the moment they accept, and dropped if they
+  reject. The opt-in regions are the EU, Iceland, Liechtenstein, Norway and the UK,
+  plus eleven territories that have a country code of their own (Åland, French Guiana,
+  Guadeloupe, Martinique, Réunion, Mayotte, Saint Martin, Gibraltar, Jersey, Guernsey
+  and the Isle of Man), and any visitor whose country Cloudflare cannot tell. Other
+  overseas territories of EU countries are not on the list. The codes are in
+  `play-counter/README.md`.
+- **A refusal stops it from that moment.** Outside the opt-in regions a visitor can
+  start playing, be counted, and only then click Reject. That play stays in the total:
+  it carries nothing that identifies them, so it cannot be found or removed. The
+  banner says so: Reject "stops counting your game plays from then on".
+- **Only on the live site.** A copy of the page on any other host sends nothing.
+- The same once-per-page-load rules as section 2 apply: one start, each mission once.
+
+### What it keeps
+
+One running total per day, event, mission and country, for example
+"2026-12-23, new game, US: 14". Nothing else is written down:
+
+- not the IP address, browser, referrer or any cookie,
+- no visitor, session or device id,
+- no time of day, and no place finer than the country.
+
+Cloudflare's rate limiter sees the visitor's address for up to a minute to stop one
+visitor flooding the counter. The Worker hands it over and keeps no copy, and its logs
+are switched off.
+
+### Reading it
+
+In `play-counter/`, run `npm run report`. It prints weekly totals (weeks start on
+Monday) by event and mission for the last 8 weeks, then totals by country for the last
+28 days. It needs the Cloudflare login that deployed the Worker.
+
+- **These are plays, not people.** There is no "users" figure and there cannot be one
+  without an identifier. `new` is the closest thing to "people who began playing"; a
+  player who starts over after a reload is counted again. `resume` rises with every
+  return visit.
+- **Days are UTC.** An evening in Utah (after 5 pm in winter, 6 pm in summer) falls on
+  the next day here. Google Analytics uses the property's time zone, so compare weeks,
+  not days.
+- **Country is approximate** in the same way as section 4, and `ZZ` means unknown. A
+  row is never who somebody is, however small its number.
+
+### Comparing it with Google Analytics
+
+- Outside the opt-in regions the counter should be the larger number: it includes
+  visitors who never accepted. Google's Event count divided by the counter's total for
+  the same weeks is roughly the share of players who accepted.
+- Inside the opt-in regions the two should be close.
+- They will never match exactly. A browser extension can block Google and not the
+  site's own address, or the reverse. A request that fails is not retried. The two
+  use different day boundaries.
+
+### Limits
+
+- The address is public, so anyone can send it requests. It accepts only the three
+  events and a well-formed mission id, only from this site's pages, in small requests
+  at a limited rate. That stops accidents and casual meddling, not a determined person
+  with a script. Treat the totals as close, not audited.
+- It knows the game's story missions by id (`delicate`, `dirty-money`). Any other
+  well-formed id is counted under one shared label, `(other)`, so made-up ids cannot
+  fill the table or crowd out real ones. When the game gains a story mission, add its
+  id to `MISSIONS` in `play-counter/src/counter.js` and deploy the Worker again. Until
+  then its completions are in `(other)`: counted, but not told apart. Google
+  Analytics is unaffected and keeps the real id.
+- The rate limit is per address and per Cloudflare location. Many addresses, or one
+  IPv6 network, can get past it.
+- Nothing forces the Worker to be live before the page change. If the page goes out
+  first, its requests fail quietly and that play is simply not in the counter.
+- A visitor in an opt-in region who never answers the banner is invisible to both
+  sources.
+- This is the cautious reading of the rules, not legal advice.
+
+## 8. Page views for everyone: Cloudflare Web Analytics
+
+The domain is served through Cloudflare, which adds its own Web Analytics script
+(`beacon.min.js`) to every page. This is separate from everything above, is not code
+in this repository, and runs whatever a visitor answers on the banner. Read it in the
+Cloudflare dashboard under Web Analytics.
+
+- **What it gives you:** page views and visits by page, referrer, country, browser and
+  device, plus loading times, for visitors Google never sees. It is the figure to set
+  beside Google's page views of `/sl-cut/` to estimate how many visitors accept.
+- **No cookies.** Cloudflare's wording: "We don't use any client-side state (like
+  cookies or localStorage) for analytics purposes", and it does not track "by IP
+  address, User Agent string, or any other immutable attributes". This is what the
+  banner's "counts visits ... without cookies" refers to.
+- **A visit is not a person.** Cloudflare counts a visit when a page view arrives from
+  another site or a direct link. There is no user count.
+- **No game events.** Asked whether it supports custom events, Cloudflare's FAQ says
+  "Not yet". That is why the play counter in section 7 exists.
+- **Not established** (checked against Cloudflare's docs on 2026-12-24):
+  whether this zone's setting excludes visitors in the EU (the docs and Cloudflare's
+  own blog disagree about the default, so look at Web Analytics > Manage site), and
+  whether the script honours Global Privacy Control or Do Not Track (the docs do not
+  say). The site's own banner cannot switch this script off.

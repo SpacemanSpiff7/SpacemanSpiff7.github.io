@@ -1,0 +1,33 @@
+name = "slcut-play-counter"
+main = "src/index.js"
+compatibility_date = "2026-12-24"
+workers_dev = false
+preview_urls = false
+
+# New Workers get Workers Logs switched on by default; this one must log nothing.
+[observability]
+enabled = false
+
+[observability.logs]
+enabled = false
+invocation_logs = false
+
+[[routes]]
+pattern = "simonelongo.com/count"
+zone_name = "simonelongo.com"
+
+# No database_id on purpose: the first `wrangler deploy` creates the database
+# and writes its id back into this file (automatic provisioning).
+[[d1_databases]]
+binding = "DB"
+database_name = "slcut-plays"
+
+# About 30 requests per 60 seconds per visitor address, per Cloudflare location.
+# The address is only handed to the limiter; it is never stored or logged.
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "4201"
+
+  [ratelimits.simple]
+  limit = 30
+  period = 60

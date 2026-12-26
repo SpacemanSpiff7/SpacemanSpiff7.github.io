@@ -37,6 +37,7 @@ php -S localhost:8000 -t _site
 # Validate locally before committing; push when the user requests publication
 node --test scripts/test-site-build.mjs
 node --test worker/tests/*.test.js
+node --test play-counter/tests/*.test.js
 node scripts/verify-blob-shapes.js
 node scripts/verify-blob-motion.js
 node scripts/build-site.mjs
@@ -52,7 +53,7 @@ When modifying `js/animations.js`, `js/main.js`, `js/blob-shapes.js`, or `js/blo
 
 When modifying `js/analytics.js`:
 1. Make your code changes
-2. Increment the version number in the 13 HTML pages and the blog template that reference it (e.g., `?v=3` → `?v=4`)
+2. Increment the version number in the 13 HTML pages and the blog template that reference it (e.g., `?v=4` → `?v=5`)
 3. Pages: `index.html`, 7 files in `tools/`, `fakejira/index.html`, `fakejira/guide.html`, `traffic-therapy/index.html`, 2 files in `grocery-project-files/seasonal-produce/web/`, plus `templates/blog/base.njk`
 4. Do NOT modify `curlbro/index.html` — it has its own GA4 setup and its own consent banner
 5. Do NOT add the tag to `sl-cut/index.html` — the build adds it (see Analytics and Consent)
@@ -82,7 +83,8 @@ This ensures users get fresh JavaScript immediately after deployment.
 | `css/components.css` | Nav, hero, sections, scroll-snap, bottom controls, subnav dropdown |
 | `css/responsive.css` | Media queries, reduced motion, print styles, mobile subnav accordion |
 | `css/style.css` | Import wrapper for all CSS (used by tools) |
-| `js/analytics.js` | Shared GA4 module: consent banner, content grouping, `sa()` event helper (NOT CurlBro) |
+| `js/analytics.js` | Shared GA4 module: consent banner, content grouping, `sa()` event helper, play counter calls (NOT CurlBro) |
+| `play-counter/` | Cloudflare Worker behind `POST /count`: cookie-free play totals for The SL Cut. Deployed separately, never published by the site build |
 | `js/blob-shapes.js` | Shape preset registry (`window.BLOB_SHAPES`) of shared-grid surfaces |
 | `js/blob-motion.js` | Pure section-anchor sampling for reversible scroll morphs |
 | `js/main.js` | Config reader, section renderers, `LINK_SETS`, grouped nav builder, progress indicator |
@@ -188,7 +190,7 @@ Registry details:
 ### Analytics and Consent
 
 - `js/analytics.js` asks before measuring. The Google tag loads only after a visitor
-  clicks Accept in its banner; until then nothing is sent and `sa()` is silent.
+  clicks Accept in its banner; until then nothing is sent to Google and `sa()` is silent.
 - The answer is kept in `localStorage` as `site_cookie_consent` (`granted` or `denied`).
   Consent covers analytics only: ad signals stay denied. Global Privacy Control
   counts as a refusal with no banner.
@@ -209,8 +211,18 @@ Registry details:
   `slcut_resume_game` or `slcut_mission_complete` (with `mission_id`): one start per page
   load, each mission once, and only with consent. It reads the kind and a well-formed
   mission id and nothing else, so no other detail the game adds can reach Google.
-  Play announced while the banner is still open is held in memory and counted only if
-  the visitor accepts.
+  Play announced while the banner is still open is held in memory and sent to Google only
+  if the visitor accepts.
+- The same play also goes to the site's own counter: one `POST /count` per counted event,
+  answered by the Worker in `play-counter/` (its README has the contract and the deploy
+  steps). The counter keeps daily totals with no cookie and no visitor id. Nothing is sent
+  after Reject, a withdrawal or Global Privacy Control. Outside the opt-in regions (EU, EEA,
+  UK) it counts visitors who have not answered the banner; inside them only visitors who
+  accepted. The page sends `c` (accepted) and `h` (a copy of held play, sent again on
+  Accept) and the Worker applies the regional rule, so the page never looks up a country.
+  The page sends only from `simonelongo.com`, without cookies.
+- The banner says what is counted without consent. If that changes, change its wording in
+  the same commit.
 - `docs/analytics-reporting.md` defines every event and says how to read it in GA4 and
   what the numbers cannot show. Update it when an event is added, renamed or removed.
 
@@ -319,6 +331,7 @@ Tools in `/tools/` currently use two live navigation approaches:
 ├── components/
 │   └── nav.html            # Navigation bar (only component)
 ├── tools/                  # Standalone HTML tools and guide page
+├── play-counter/           # Cloudflare Worker for POST /count (deployed separately)
 ├── data/
 │   ├── projects.json       # Source of truth for projects
 │   └── la_traffic_collisions.json  # 303MB collision data

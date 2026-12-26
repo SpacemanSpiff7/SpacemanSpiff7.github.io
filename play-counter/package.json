@@ -1,0 +1,10 @@
+{
+  "name": "slcut-play-counter",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "deploy": "npx wrangler deploy",
+    "report": "npx wrangler d1 execute DB --remote --file report.sql"
+  }
+}

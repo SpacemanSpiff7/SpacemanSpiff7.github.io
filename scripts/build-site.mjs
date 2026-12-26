@@ -67,6 +67,22 @@ function addAnalyticsTag(staging, selected, pages) {
     }
 }
 
+// Addresses a page may call that no published file answers: the play counter's
+// Worker route. They are declared in the manifest, so a fetch of anything else
+// that is not published still stops the build, and no published file can sit
+// where the route would hide it.
+function declaredEndpoints(endpoints, selected) {
+    if (!Array.isArray(endpoints)) throw new Error('endpoints must be a list');
+    for (const endpoint of endpoints) {
+        if (typeof endpoint !== 'string' || !/^[a-z0-9]+(?:[-/][a-z0-9]+)*$/.test(endpoint)) throw new Error(`Invalid endpoint: ${endpoint}`);
+        for (const file of selected) {
+            // The static host answers /name from name, name.html and name/index.html alike.
+            if (file === endpoint || file === `${endpoint}.html` || file.startsWith(`${endpoint}/`)) throw new Error(`Endpoint would hide a published file: ${endpoint}`);
+        }
+    }
+    return new Set(endpoints);
+}
+
 function localReference(reference, owner) {
     const value = reference.trim().replaceAll('&amp;', '&');
     if (!value || /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(value) || value.includes('${')) return null;
@@ -79,12 +95,14 @@ function localReference(reference, owner) {
     return resolved === '.' ? 'index.html' : resolved;
 }
 
-function checkRuntimeReferences(source, selected) {
+function checkRuntimeReferences(source, selected, endpoints) {
     const warnings = new Set();
-    function requireReference(reference, owner, required = true) {
+    function requireReference(reference, owner, required = true, called = false) {
         const target = localReference(reference, owner);
         if (target === null) return;
         assertPublicPath(target);
+        // Only a request a script makes may go to an endpoint, never a file a page loads.
+        if (called && endpoints.has(target)) return;
         if (!selected.has(target) && !selected.has(`${target.replace(/\/$/, '')}/index.html`)) {
             const message = `${owner} references unpublished file ${target}`;
             if (required) throw new Error(message);
@@ -93,7 +111,7 @@ function checkRuntimeReferences(source, selected) {
     }
     function checkScript(script, owner) {
         // Browser fetch/XHR paths resolve from the document, not the script URL.
-        for (const match of script.matchAll(/\bfetch\(\s*(['"`])([^'"`]+)\1/g)) requireReference(match[2], owner);
+        for (const match of script.matchAll(/\bfetch\(\s*(['"`])([^'"`]+)\1/g)) requireReference(match[2], owner, true, true);
         for (const match of script.matchAll(/\.open\(\s*['"]GET['"]\s*,\s*(['"])([^'"]+)\1/g)) requireReference(match[2], owner);
         for (const match of script.matchAll(/\bloadComponent\(\s*['"][^'"]+['"]\s*,\s*(['"])([^'"]+)\1/g)) requireReference(match[2], owner);
     }
@@ -180,7 +198,7 @@ export function buildSite({ source = path.resolve(scriptDirectory, '..'), manife
         }
         addAnalyticsTag(staging, selected, manifest.analyticsPages ?? []);
         checkPublicContent(staging, selected);
-        const warnings = checkRuntimeReferences(staging, selected);
+        const warnings = checkRuntimeReferences(staging, selected, declaredEndpoints(manifest.endpoints ?? [], selected));
         fs.renameSync(staging, output);
         return { output, files: [...selected].sort(), warnings };
     } catch (error) {

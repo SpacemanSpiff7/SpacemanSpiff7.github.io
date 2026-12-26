@@ -146,5 +146,8 @@
   ],
   "analyticsPages": [
     "sl-cut/index.html"
+  ],
+  "endpoints": [
+    "count"
   ]
 }
