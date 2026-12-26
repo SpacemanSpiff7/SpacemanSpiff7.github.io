@@ -8,7 +8,7 @@ https://opendatacommons.org/licenses/odbl/1-0/
 
 The following map data is available under the ODbL alongside this file.
 map.json, places.json, streetscape.json, network.json, stops.json,
-lanes.bin, patterns.bin, crossings.json, rail-median-paths.json
+lanes.bin, soft-ground.bin, patterns.bin, crossings.json, rail-median-paths.json
 
 Aerial imagery · USDA NAIP via USGS The National Map
 Elevation · Terrain Tiles on AWS, including USGS elevation data
