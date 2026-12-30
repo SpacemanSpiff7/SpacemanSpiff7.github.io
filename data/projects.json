@@ -95,7 +95,7 @@
       "actions": [
         {
           "text": "Play",
-          "url": "/sl-cut/",
+          "url": "https://theslcut.com/",
           "type": "primary"
         }
       ]
